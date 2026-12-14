@@ -512,9 +512,48 @@ namespace ReplayMod
                 if (T < s[0].T) continue;
                 ZNetView nv = FreeCam.ViewOf(kv.Key);
                 if (!nv) continue;
-                int next = LowerBound(s, T);
-                ReplayEvent a = s[next - 1], b = s[Mathf.Min(next, s.Count - 1)];
-                nv.transform.position = Vector3.Lerp(a.Pos, b.Pos, b.T > a.T ? Mathf.Clamp01((T - a.T) / (b.T - a.T)) : 0f);
+                // The game's own smoothing pulled it back towards its last record each physics step. Trails lay smoke
+                // by the distance moved, so every arrow's came out thick, whatever the bow or mod had made of it.
+                if (nv.TryGetComponent(out ZSyncTransform sync) && sync.enabled) sync.enabled = false;
+                nv.transform.SetPositionAndRotation(FlightAt(s, T), nv.GetZDO().GetRotation());
+            }
+        }
+
+        private static Vector3 FlightAt(List<ReplayEvent> s, float t)
+        {
+            int next = Mathf.Max(LowerBound(s, t), 1);
+            ReplayEvent a = s[next - 1], b = s[Mathf.Min(next, s.Count - 1)];
+            return Vector3.Lerp(a.Pos, b.Pos, b.T > a.T ? Mathf.Clamp01((t - a.T) / (b.T - a.T)) : 0f);
+        }
+
+        // Paused, nothing moves, so after a seek a projectile hung there without the trail it had left by then:
+        // flown again from where it was first seen, or the last second and a half of it.
+        private static readonly List<TrailRenderer> _trails = new List<TrailRenderer>();
+
+        private static void Retrace(ZNetView nv, List<ReplayEvent> s)
+        {
+            const float step = 1f / 60f;
+            nv.GetComponentsInChildren(_particles);
+            nv.GetComponentsInChildren(_trails);
+            foreach (TrailRenderer trail in _trails) trail.Clear();
+            bool first = true;
+            for (float t = Mathf.Max(s[0].T, T - 1.5f); ; t = Mathf.Min(t + step, T))
+            {
+                nv.transform.position = FlightAt(s, t);
+                foreach (ParticleSystem ps in _particles)
+                {
+                    if (ps.main.loop) ps.Simulate(first ? 0f : step, false, first);
+                }
+                foreach (TrailRenderer trail in _trails)
+                {
+                    if (t >= T - trail.time) trail.AddPosition(trail.transform.position);
+                }
+                first = false;
+                if (t >= T) break;
+            }
+            foreach (ParticleSystem ps in _particles)
+            {
+                if (ps.main.loop) ps.Play(false); // Simulate leaves it paused
             }
         }
 
@@ -621,6 +660,11 @@ namespace ReplayMod
                 ZDO z = ZDOMan.instance.GetZDO(id.ToZdoId());
                 ZNetView nv = z != null ? ZNetScene.instance.FindInstance(z) : null;
                 if (!nv) continue;
+                if (_projectiles.TryGetValue(id, out List<ReplayEvent> flight))
+                {
+                    Retrace(nv, flight);
+                    continue;
+                }
                 nv.GetComponentsInChildren(_particles);
                 foreach (ParticleSystem ps in _particles)
                 {

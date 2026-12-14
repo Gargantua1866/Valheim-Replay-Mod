@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Arrows and other projectiles leave the trail they had in the game, light or heavy. Playback moved them back and forth between records, which made every trail thick.
+- Paused, an arrow in the air shows its trail after a jump along the timeline.
+
 ## 0.1.4
 
 - The camera can follow, mount on or orbit missiles that mods fly on each machine without a network identity. It lets go when the missile explodes. `LocalTargets` in the config sets which kinds count.

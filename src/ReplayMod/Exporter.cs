@@ -103,7 +103,8 @@ namespace ReplayMod
                 shot = ScreenCapture.CaptureScreenshotAsTexture();
                 const int width = 320;
                 int height = Mathf.Max(1, width * shot.height / Mathf.Max(shot.width, 1));
-                small = RenderTexture.GetTemporary(width, height, 0);
+                // The screenshot's bytes are already gamma-encoded; a default (sRGB) target encodes them again, washed out.
+                small = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
                 Graphics.Blit(shot, small);
                 RenderTexture.active = small;
                 thumb = new Texture2D(width, height, TextureFormat.RGB24, false);

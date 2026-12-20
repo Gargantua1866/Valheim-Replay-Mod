@@ -4,6 +4,7 @@
 
 - Arrows and other projectiles leave the trail they had in the game, light or heavy. Playback moved them back and forth between records, which made every trail thick.
 - Paused, an arrow in the air shows its trail after a jump along the timeline.
+- Thumbnails have the game's real colors instead of looking washed out. A replay's old thumbnail is replaced the next time you open it.
 
 ## 0.1.4
 

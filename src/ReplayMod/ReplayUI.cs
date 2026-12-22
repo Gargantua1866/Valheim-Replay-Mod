@@ -125,7 +125,8 @@ namespace ReplayMod
         private static float _gDownAt = -1f;
         private static bool _gHeld;
 
-        // Keys picked on the timeline (Shift+click): they move and delete together.
+        // Selected keys (Shift+click): they move and delete together. A single click never deselects, so a stray one
+        // doesn't lose a selection: a double-click on a selected key deselects it, and one on nothing deselects all.
         private static readonly HashSet<CameraPath.Key> _picked = new HashSet<CameraPath.Key>();
 
         public static bool IsPicked(CameraPath.Key k) => _picked.Contains(k);
@@ -446,6 +447,7 @@ namespace ReplayMod
             {
                 GUIUtility.hotControl = id;
                 _screenFrom = e.mousePosition;
+                _clicks = e.clickCount;
                 e.Use();
                 return;
             }
@@ -464,13 +466,13 @@ namespace ReplayMod
                 return;
             }
             CameraPath.Key k = CameraPath.LabelAt(_screenFrom);
-            if (e.shift)
+            if (k == null)
             {
-                if (k != null && !_picked.Remove(k)) _picked.Add(k);
-                return;
+                if (_clicks == 2 && !e.shift) _picked.Clear();
             }
-            if (k == null || !_picked.Contains(k)) _picked.Clear();
-            if (k != null) ReplaySession.Seek(k.t);
+            else if (_clicks == 2 && _picked.Remove(k)) return;
+            else if (e.shift) _picked.Add(k);
+            else ReplaySession.Seek(k.t);
         }
 
         private static GUIStyle _noWrap;
@@ -505,6 +507,7 @@ namespace ReplayMod
         private static float _keyPressX, _keyGrab;
         // Dragging along the key row selects the keys in that stretch (Shift adds them).
         private static bool _boxing, _boxAdd;
+        private static int _clicks; // 2 = the press that began this drag or click was a double-click's second
         private static float _boxFrom;
         private static float _lastDragSeek;
         // The part of the replay the timeline shows. The wheel zooms it; a length of 0 = the whole replay.
@@ -625,10 +628,8 @@ namespace ReplayMod
                         _picked.Remove(k);
                         CameraPath.RemoveNearest(k.t, 0.01f);
                     }
-                    else if (e.shift)
-                    {
-                        if (!_picked.Remove(k)) _picked.Add(k);
-                    }
+                    else if (e.clickCount == 2 && _picked.Remove(k)) _dragKey = null;
+                    else if (e.shift) _picked.Add(k);
                     else if (e.clickCount == 2)
                     {
                         // Double-click: go to the key's time and put the camera exactly on its pose
@@ -641,7 +642,6 @@ namespace ReplayMod
                     }
                     else
                     {
-                        if (!_picked.Contains(k)) _picked.Clear();
                         _dragKey = k;
                         _dragMoved = false;
                         _keyPressX = mouse.x;
@@ -692,6 +692,7 @@ namespace ReplayMod
             {
                 _boxing = true;
                 _boxAdd = e.shift;
+                _clicks = e.clickCount;
                 _boxFrom = mouse.x;
                 e.Use();
             }
@@ -700,7 +701,7 @@ namespace ReplayMod
             {
                 _boxing = false;
                 float a = Mathf.Min(_boxFrom, mouse.x), b = Mathf.Max(_boxFrom, mouse.x);
-                if (!_boxAdd) _picked.Clear();
+                if (!_boxAdd && (b - a >= 3f || _clicks == 2)) _picked.Clear();
                 if (b - a >= 3f)
                 {
                     foreach (CameraPath.Key k in CameraPath.Keys)
@@ -1143,7 +1144,7 @@ namespace ReplayMod
             }
             if (Ui.Button($"Select none ({_picked.Count})")) _picked.Clear();
             GUILayout.EndHorizontal();
-            Ui.Label("Shift+click keys on the timeline, or drag along the row they sit in, to select them, or drag a box around them in the world: they drag and delete together. In the world, click a key's number to jump to it (Shift: select it). Dragging snaps to markers (Alt: no snap). The wheel zooms the timeline.");
+            Ui.Label("Shift+click keys on the timeline, or drag along the row they sit in, to select them, or drag a box around them in the world: they drag and delete together. In the world, click a key's number to jump to it (Shift: select it). Double-click a selected key to deselect it, or an empty spot to deselect all. Dragging snaps to markers (Alt: no snap). The wheel zooms the timeline.");
             Ui.Label($"Move the selected keys ({_picked.Count}) in the world, as seen from the camera:");
             GUI.enabled = _picked.Count > 0;
             GUILayout.BeginHorizontal();

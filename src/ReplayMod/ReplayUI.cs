@@ -128,6 +128,10 @@ namespace ReplayMod
         // Keys picked on the timeline (Shift+click): they move and delete together.
         private static readonly HashSet<CameraPath.Key> _picked = new HashSet<CameraPath.Key>();
 
+        public static bool IsPicked(CameraPath.Key k) => _picked.Contains(k);
+        // The key the playhead is on, or the one being dragged: white on the timeline.
+        public static bool IsCurrent(CameraPath.Key k) => k == _dragKey || Mathf.Abs(k.t - ReplaySession.T) < 0.05f;
+
         private static void DeleteKeys()
         {
             if (_picked.Count == 0)
@@ -567,7 +571,7 @@ namespace ReplayMod
                 keyNo++;
                 if (!InView(k.t)) continue;
                 Rect m = new Rect(XOf(k.t) - 6f, track.y - 16f, 12f, 12f);
-                UiStyle.Fill(m, _picked.Contains(k) ? new Color(1f, 0.4f, 0.15f) : k == _dragKey || Mathf.Abs(k.t - ReplaySession.T) < 0.05f ? Color.white : UiStyle.Played);
+                UiStyle.Fill(m, IsPicked(k) ? UiStyle.Picked : IsCurrent(k) ? Color.white : UiStyle.Played);
                 if (m.Contains(mouse)) tip = $"Key {keyNo}  {Clock(k.t)}  {EaseName(k.ease)}  {k.speed:0.##}x  FOV {k.fov:0}  roll {k.roll:0}°";
                 if (e.type == EventType.MouseDown && m.Contains(mouse))
                 {

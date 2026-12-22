@@ -946,14 +946,13 @@ namespace ReplayMod
         // A small wireframe camera per key: a frustum pointing where the key looks, with a notch on its
         // top edge so roll is visible. One continuous polyline: notch, top, sides, then the four edges to the lens.
         private static readonly List<LineRenderer> _gizmos = new List<LineRenderer>();
+        private const float KeyWidth = 0.025f;
 
         private static void RebuildGizmos()
         {
             while (_gizmos.Count < Keys.Count)
             {
-                LineRenderer g = NewLine("ReplayModCameraKey", 0.025f);
-                g.startColor = g.endColor = Color.white;
-                _gizmos.Add(g);
+                _gizmos.Add(NewLine("ReplayModCameraKey", KeyWidth)); // colored in UpdateVisuals
             }
             for (int i = 0; i < _gizmos.Count; i++)
             {
@@ -982,6 +981,16 @@ namespace ReplayMod
             bool on = Show && !Follow && !Exporter.HideUi;
             foreach (LineRenderer l in _lines) if (l) l.enabled = on;
             foreach (LineRenderer g in _gizmos) if (g) g.enabled = on;
+            if (!on || !_lineRoot) return;
+            // Colored as on the timeline, with thick lines for the key the playhead is on. Not from close up:
+            // with the camera on the key's own pose, thick lines would frame the whole screen.
+            for (int i = 0; i < Keys.Count && i < _gizmos.Count; i++)
+            {
+                LineRenderer g = _gizmos[i];
+                g.startColor = g.endColor = ReplayUI.IsPicked(Keys[i]) ? UiStyle.Picked : Color.white;
+                bool near = (_lineRoot.transform.TransformPoint(Keys[i].pos) - FreeCam.Pos).sqrMagnitude < 1.5f * 1.5f;
+                g.widthMultiplier = ReplayUI.IsCurrent(Keys[i]) && !near ? KeyWidth * 3f : KeyWidth;
+            }
         }
 
         // The lines are drawn by a second camera after the main one, whose post-processing (depth of
@@ -1056,8 +1065,13 @@ namespace ReplayMod
                 var back = new Rect(at.x + 8f, at.y - size.y - 4f, size.x + 8f, size.y);
                 while (_placedLabels.Exists(r => r.Overlaps(back))) back.y -= size.y + 2f;
                 _placedLabels.Add(back);
-                UiStyle.Fill(back, UiStyle.Panel);
+                // The key the playhead is on has a filled label with a dark number.
+                Color color = ReplayUI.IsPicked(Keys[i]) ? UiStyle.Picked : Color.white;
+                bool current = ReplayUI.IsCurrent(Keys[i]);
+                UiStyle.Fill(back, current ? color : UiStyle.Panel);
+                GUI.contentColor = current ? UiStyle.Panel : color;
                 GUI.Label(new Rect(back.x + 4f, back.y, size.x, size.y), label, UiStyle.Big);
+                GUI.contentColor = Color.white;
             }
         }
     }

@@ -8,6 +8,7 @@ namespace ReplayMod
         public static readonly Color Panel = new Color(0.08f, 0.08f, 0.10f, 0.97f);
         public static readonly Color Track = new Color(0.20f, 0.20f, 0.24f, 1f);
         public static readonly Color Played = new Color(0.77f, 0.63f, 0.36f, 1f);
+        public static readonly Color Picked = new Color(1f, 0.4f, 0.15f, 1f); // selected camera keys
         public static readonly Color Tick = new Color(1f, 1f, 1f, 0.25f);
 
         private static GUIStyle _window, _label;

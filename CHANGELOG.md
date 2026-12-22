@@ -6,8 +6,8 @@
 - The mouse wheel over the timeline zooms it in at the mouse, so keys close together spread out.
 - Selected camera keys can be moved together left, right, up, down, forward or back, with buttons in the Tab menu's camera path section.
 - In the world, selected camera keys and their numbers are orange, as on the timeline. The key the playhead is on has thicker lines and a filled number.
-- With the cursor free, drag a box on the game screen to select the camera keys in it, click a key's number to jump to it, or Shift+click the number to select it.
-- Deselecting camera keys takes a double-click: on a selected key for that one, on an empty spot for all. A single click keeps the selection.
+- With the cursor free, drag a box on the game screen to select the camera keys in it, click a key or its number to jump to it, double-click it to put the camera exactly on it, or Shift+click it to select or deselect it.
+- A plain click no longer clears the selected camera keys. Shift+click a key to deselect it, or double-click an empty spot to deselect all.
 - Only one camera key at a time shows as the one the playhead is on, even when two are very close together.
 - *Hide the wind lines and the dust in the air* is kept for every replay (`HideWindLines` in the config).
 - Time and weather is right below Picture in the Tab menu.

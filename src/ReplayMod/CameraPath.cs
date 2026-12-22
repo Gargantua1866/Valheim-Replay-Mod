@@ -748,6 +748,11 @@ namespace ReplayMod
             ok &= (worldPos - new Vector3(1f, 2f, 3f)).sqrMagnitude < 1e-3f
                 && Quaternion.Angle(Quaternion.Euler(wp, wy, wr), Quaternion.Euler(-10f, 40f, 15f)) < 0.1f;
 
+            // Clicking near a line: beside it, past its end, and a line that's a single point.
+            ok &= Mathf.Abs(LineDistance(new Vector2(5f, 3f), Vector2.zero, new Vector2(10f, 0f)) - 3f) < 1e-4f
+                && Mathf.Abs(LineDistance(new Vector2(13f, 4f), Vector2.zero, new Vector2(10f, 0f)) - 5f) < 1e-4f
+                && Mathf.Abs(LineDistance(new Vector2(0f, 2f), Vector2.zero, Vector2.zero) - 2f) < 1e-4f;
+
             // Moving keys leaves the others where they are.
             MoveKeys(new[] { Keys[1] }, new Vector3(0f, -3f, 0f));
             ok &= Keys[0].pos == Vector3.zero && Keys[1].pos == new Vector3(10f, -3f, 0f);
@@ -1077,8 +1082,41 @@ namespace ReplayMod
             }
         }
 
-        // The key whose number is at this point of the screen, or null.
-        public static Key LabelAt(Vector2 screen) => _placedLabels.Find(l => l.box.Contains(screen)).key;
+        // A point of a key's wireframe camera on the screen, if it's in front of the camera.
+        private static bool GizmoPoint(int key, int point, Camera cam, out Vector2 screen)
+        {
+            Vector3 vp = cam.WorldToViewportPoint(_lineRoot.transform.TransformPoint(_gizmos[key].GetPosition(point)));
+            screen = new Vector2(vp.x * Screen.width, (1f - vp.y) * Screen.height);
+            return vp.z > 0f;
+        }
+
+        // The key whose number is at this point of the screen, or else whose wireframe camera has the nearest
+        // line within a few pixels of it, or null.
+        public static Key KeyAt(Vector2 screen, Camera cam)
+        {
+            Key best = _placedLabels.Find(l => l.box.Contains(screen)).key;
+            if (best != null || !Show || Follow || !cam || !_lineRoot) return best;
+            float nearest = 8f;
+            for (int i = 0; i < Keys.Count && i < _gizmos.Count; i++)
+            {
+                for (int p = 1; p < _gizmos[i].positionCount; p++)
+                {
+                    if (!GizmoPoint(i, p - 1, cam, out Vector2 a) || !GizmoPoint(i, p, cam, out Vector2 b)) continue;
+                    float d = LineDistance(screen, a, b);
+                    if (d >= nearest) continue;
+                    nearest = d;
+                    best = Keys[i];
+                }
+            }
+            return best;
+        }
+
+        private static float LineDistance(Vector2 p, Vector2 a, Vector2 b)
+        {
+            Vector2 ab = b - a;
+            float u = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude) : 0f;
+            return (p - a - ab * u).magnitude;
+        }
 
         // The keys whose number, or a corner of whose wireframe camera, is in this part of the screen.
         public static List<Key> KeysIn(Rect screen, Camera cam)
@@ -1093,8 +1131,7 @@ namespace ReplayMod
             {
                 for (int p = 0; p < _gizmos[i].positionCount && !found.Contains(Keys[i]); p++)
                 {
-                    Vector3 vp = cam.WorldToViewportPoint(_lineRoot.transform.TransformPoint(_gizmos[i].GetPosition(p)));
-                    if (vp.z > 0f && screen.Contains(new Vector2(vp.x * Screen.width, (1f - vp.y) * Screen.height))) found.Add(Keys[i]);
+                    if (GizmoPoint(i, p, cam, out Vector2 at) && screen.Contains(at)) found.Add(Keys[i]);
                 }
             }
             return found;

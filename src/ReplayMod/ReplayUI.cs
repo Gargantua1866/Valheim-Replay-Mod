@@ -125,8 +125,8 @@ namespace ReplayMod
         private static float _gDownAt = -1f;
         private static bool _gHeld;
 
-        // Selected keys (Shift+click): they move and delete together. A single click never deselects, so a stray one
-        // doesn't lose a selection: a double-click on a selected key deselects it, and one on nothing deselects all.
+        // Selected keys (Shift+click adds or removes one): they move and delete together. A plain click keeps the
+        // selection, so a stray one doesn't lose it: deselecting all takes a double-click on nothing.
         private static readonly HashSet<CameraPath.Key> _picked = new HashSet<CameraPath.Key>();
 
         public static bool IsPicked(CameraPath.Key k) => _picked.Contains(k);
@@ -316,6 +316,21 @@ namespace ReplayMod
             FreeCam.SetPose(pos, e.y, Mathf.DeltaAngle(0f, e.x), 0f, FreeCam.Fov);
         }
 
+        private static void TogglePicked(CameraPath.Key k)
+        {
+            if (!_picked.Remove(k)) _picked.Add(k);
+        }
+
+        // Double-click: go to the key's time and put the camera exactly on its pose
+        // (following the path already does both; the freecam needs the pose set).
+        private static void GoToKey(CameraPath.Key k)
+        {
+            ReplaySession.Seek(k.t);
+            FreeCam.UseOriginal = false;
+            CameraPath.KeyWorld(k, out Vector3 pos, out float yaw, out float pitch, out float roll);
+            FreeCam.SetPose(pos, yaw, pitch, roll, k.fov);
+        }
+
         // Puts the freecam exactly on a key or bookmark pose.
         private static void MoveCameraTo(CameraPath.Key k)
         {
@@ -437,8 +452,8 @@ namespace ReplayMod
 
         private static Vector2 _screenFrom;
 
-        // With the cursor free, on the game itself: a click on a key's number jumps to the key (Shift selects it),
-        // and dragging selects the keys in the box (Shift adds them). hotControl keeps the drag ours over the menu.
+        // With the cursor free, on the game itself: a click on a key jumps to its time, a double-click to its view
+        // too, Shift+click selects or deselects it, and dragging selects the keys in the box (Shift adds them). hotControl keeps the drag ours over the menu.
         private static void SelectOnScreen()
         {
             int id = GUIUtility.GetControlID("ReplayModScreenSelect".GetHashCode(), FocusType.Passive);
@@ -465,13 +480,13 @@ namespace ReplayMod
                 _picked.UnionWith(CameraPath.KeysIn(box, ViewCamera));
                 return;
             }
-            CameraPath.Key k = CameraPath.LabelAt(_screenFrom);
+            CameraPath.Key k = CameraPath.KeyAt(_screenFrom, ViewCamera);
             if (k == null)
             {
                 if (_clicks == 2 && !e.shift) _picked.Clear();
             }
-            else if (_clicks == 2 && _picked.Remove(k)) return;
-            else if (e.shift) _picked.Add(k);
+            else if (e.shift) TogglePicked(k);
+            else if (_clicks == 2) GoToKey(k);
             else ReplaySession.Seek(k.t);
         }
 
@@ -628,16 +643,10 @@ namespace ReplayMod
                         _picked.Remove(k);
                         CameraPath.RemoveNearest(k.t, 0.01f);
                     }
-                    else if (e.clickCount == 2 && _picked.Remove(k)) _dragKey = null;
-                    else if (e.shift) _picked.Add(k);
+                    else if (e.shift) TogglePicked(k);
                     else if (e.clickCount == 2)
                     {
-                        // Double-click: go to the key's time and put the camera exactly on its pose
-                        // (following the path already does both; the freecam needs the pose set).
-                        ReplaySession.Seek(k.t);
-                        FreeCam.UseOriginal = false;
-                        CameraPath.KeyWorld(k, out Vector3 worldPos, out float worldYaw, out float worldPitch, out float worldRoll);
-                        FreeCam.SetPose(worldPos, worldYaw, worldPitch, worldRoll, k.fov);
+                        GoToKey(k);
                         _dragKey = null;
                     }
                     else
@@ -1144,7 +1153,7 @@ namespace ReplayMod
             }
             if (Ui.Button($"Select none ({_picked.Count})")) _picked.Clear();
             GUILayout.EndHorizontal();
-            Ui.Label("Shift+click keys on the timeline, or drag along the row they sit in, to select them, or drag a box around them in the world: they drag and delete together. In the world, click a key's number to jump to it (Shift: select it). Double-click a selected key to deselect it, or an empty spot to deselect all. Dragging snaps to markers (Alt: no snap). The wheel zooms the timeline.");
+            Ui.Label("Shift+click keys on the timeline, or drag along the row they sit in, to select them, or drag a box around them in the world: they drag and delete together. Shift+click again deselects one, a double-click on an empty spot all. In the world, clicking a key or its number works as on the timeline: click to jump to it, double-click for its view. Dragging snaps to markers (Alt: no snap). The wheel zooms the timeline.");
             Ui.Label($"Move the selected keys ({_picked.Count}) in the world, as seen from the camera:");
             GUI.enabled = _picked.Count > 0;
             GUILayout.BeginHorizontal();

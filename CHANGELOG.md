@@ -10,6 +10,7 @@
 - Only one camera key at a time shows as the one the playhead is on, even when two are very close together.
 - *Hide the wind lines and the dust in the air* is kept for every replay (`HideWindLines` in the config).
 - Time and weather is right below Picture in the Tab menu.
+- Waves, grass and trees no longer race when the wind changes during a replay, or when the game's time was skipped while recording. The further from the world's center, the faster they went. Existing recordings are fixed too.
 - Arrows and other projectiles leave the trail they had in the game, light or heavy. Playback moved them back and forth between records, which made every trail thick.
 - Paused, an arrow in the air shows its trail after a jump along the timeline.
 - Thumbnails have the game's real colors instead of looking washed out. A replay's old thumbnail is replaced the next time you open it.

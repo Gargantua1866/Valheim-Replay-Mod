@@ -88,6 +88,7 @@ namespace ReplayMod
             if (fs == null) return;
 
             Index();
+            _windFades = null;
             ReplayHud.Reset();
             KeptAreas.Clear();
             CameraPath.Load(path);
@@ -570,9 +571,24 @@ namespace ReplayMod
             Vector3 fromRest = CurveThrough(Vector3.zero, 1f, Vector3.zero, 1f, Vector3.right, 2f, Vector3.right, 2f, 0.5f);
             var clock = new List<ReplayEvent> { new ReplayEvent { T = 1f, F = 86399.5f }, new ReplayEvent { T = 2f, F = 0.5f }, new ReplayEvent { T = 3f, F = 1.5f } };
             if ((onLine - Vector3.right * 3.75f).magnitude > 1e-3f || (fromRest - Vector3.right * 0.5f).magnitude > 1e-3f
-                || !Mathf.Approximately(WaterTimeAt(clock, 2.5f), 1f) || !Mathf.Approximately(WaterTimeAt(clock, 4f), 2.5f) || !Mathf.Approximately(WaterTimeAt(clock, 0f), 86398.5f))
+                || !Mathf.Approximately(WaterTimeAt(clock, 2.5f), 1f) || !Mathf.Approximately(WaterTimeAt(clock, 4f), 2.5f) || !Mathf.Approximately(WaterTimeAt(clock, 0f), 86398.5f)
+                || !Mathf.Approximately(WaterTimeAt(new List<ReplayEvent> { new ReplayEvent { T = 1f, F = 100f }, new ReplayEvent { T = 2f, F = 341f } }, 1.5f), 100.5f))
             {
                 Plugin.Log.LogError("motion curve or wave clock self-check FAILED");
+            }
+            // Two wind changes right after each other, 10 s each from 2.5 s on, sampled once a second as they fade.
+            var winds = new List<ReplayEvent>();
+            for (int i = 0; i <= 30; i++)
+            {
+                float at = Mathf.Clamp(i - 2.5f, 0f, 20f) / 10f;
+                winds.Add(new ReplayEvent { T = i, F = at < 1f ? Mathf.Lerp(0.2f, 0.6f, at) : Mathf.Lerp(0.6f, 0.4f, at - 1f), Pos = new Vector3(at < 1f ? 90f * at : 90f, 0f, 0f) });
+            }
+            List<WindFade> fades = WindFades(winds, 10f);
+            // The first sample past a fade can already hold a little of the next one.
+            if (fades.Count != 2 || Mathf.Abs(fades[0].Start - 2.5f) > 0.3f || Mathf.Abs(fades[0].To.w - 0.6f) > 0.03f || Mathf.Abs(fades[0].To.x - 1f) > 1e-3f
+                || fades[1].From != fades[0].To || fades[1].Start < fades[0].Start + 9.99f || Mathf.Abs(fades[1].To.w - 0.4f) > 1e-3f)
+            {
+                Plugin.Log.LogError("wind fade self-check FAILED");
             }
             // Between samples, past both ends, and across a sleep's jump.
             var net = new List<(float T, double Net)> { (1f, 5000000.0), (2f, 5000001.0), (3f, 5004000.0) };
@@ -1036,19 +1052,60 @@ namespace ReplayMod
         private static readonly AccessTools.FieldRef<EnvMan, Vector4> WindNow = AccessTools.FieldRefAccess<EnvMan, Vector4>("m_wind");
         private static readonly AccessTools.FieldRef<EnvMan, float> WindTimer = AccessTools.FieldRefAccess<EnvMan, float>("m_windTransitionTimer");
 
-        // Set directly: the game's own five-second change between targets would lag, and be wrong after a seek.
+        // The wind is set directly: the game's own change between targets would lag, and be wrong after a seek.
+        // It has to be the game's kind of change, though: a fade between two fixed winds. Waves, grass and trees
+        // multiply the wind's direction by their place in the world, so far from the world's center a wind that
+        // turns even slowly sent them racing. The recording has what the fade gave once a second, so the fades
+        // are worked out from that.
+        internal struct WindFade
+        {
+            public float Start;
+            public Vector4 From, To; // direction, and strength in w
+        }
+
+        private static List<WindFade> _windFades;
+
+        private static Vector4 WindVector(ReplayEvent e)
+        {
+            float rad = e.Pos.x * Mathf.Deg2Rad;
+            return new Vector4(Mathf.Sin(rad), 0f, Mathf.Cos(rad), Mathf.Clamp(e.F, 0.05f, 1f));
+        }
+
+        internal static List<WindFade> WindFades(List<ReplayEvent> winds, float duration)
+        {
+            var fades = new List<WindFade>();
+            Vector4 from = WindVector(winds[0]);
+            for (int i = 1; i < winds.Count; i++)
+            {
+                Vector4 now = WindVector(winds[i]);
+                if (now == from) continue;
+                // It began since the last sample, so it's over by the first one a whole fade from here.
+                int end = i;
+                while (end < winds.Count - 1 && winds[end].T < winds[i].T + duration) end++;
+                Vector4 to = WindVector(winds[end]);
+                // The strength changes evenly, so it tells how far along this sample is.
+                float along = Mathf.Abs(to.w - from.w) > 1e-3f ? (now.w - from.w) / (to.w - from.w) : 1f;
+                fades.Add(new WindFade { Start = Mathf.Clamp(winds[i].T - along * duration, winds[i - 1].T, winds[i].T), From = from, To = to });
+                from = to;
+                i = end;
+            }
+            return fades;
+        }
+
         private static void ApplyRecordedWind(EnvMan env)
         {
-            var winds = Data.Winds;
-            int next = LowerBound(winds, T);
-            ReplayEvent a = winds[Mathf.Clamp(next - 1, 0, winds.Count - 1)], b = winds[Mathf.Min(next, winds.Count - 1)];
-            float u = b.T > a.T ? Mathf.Clamp01((T - a.T) / (b.T - a.T)) : 0f;
-            float angle = Mathf.LerpAngle(a.Pos.x, b.Pos.x, u), intensity = Mathf.Lerp(a.F, b.F, u);
-            env.SetDebugWind(angle, intensity);
-            float rad = angle * Mathf.Deg2Rad;
-            var wind = new Vector4(Mathf.Sin(rad), 0f, Mathf.Cos(rad), Mathf.Clamp(intensity, 0.05f, 1f));
-            WindFrom(env) = WindTo(env) = WindNow(env) = wind;
-            WindTimer(env) = -1f;
+            float duration = Mathf.Max(env.m_windTransitionDuration, 0.01f);
+            if (_windFades == null) _windFades = WindFades(Data.Winds, duration);
+            int i = _windFades.FindLastIndex(f => f.Start <= T);
+            Vector4 from = i >= 0 ? _windFades[i].From : WindVector(Data.Winds[0]), to = i >= 0 ? _windFades[i].To : from;
+            float at = i >= 0 ? T - _windFades[i].Start : duration;
+            bool fading = at < duration;
+            // What the game heads for once the fade is over: the same wind, so it starts no change of its own.
+            env.SetDebugWind(Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, to.w);
+            WindFrom(env) = fading ? from : to;
+            WindTo(env) = to;
+            WindNow(env) = Vector4.Lerp(from, to, at / duration);
+            WindTimer(env) = fading ? at : -1f;
         }
 
         public static ReplayEvent SampleEnv(float t)
@@ -1091,8 +1148,9 @@ namespace ReplayMod
         {
             int next = LowerBound(waters, t);
             ReplayEvent a = waters[Mathf.Clamp(next - 1, 0, waters.Count - 1)], b = waters[Mathf.Min(next, waters.Count - 1)];
-            // At the daily wrap the two aren't comparable, and past either end there's only one.
-            return b.T > a.T && b.F >= a.F ? Mathf.Lerp(a.F, b.F, Mathf.Clamp01((t - a.T) / (b.T - a.T))) : a.F + t - a.T;
+            // At the daily wrap the two aren't comparable, and past either end there's only one. A sleep or a time
+            // skip jumps the clock: the waves jump with it, as in the game, instead of racing there.
+            return b.T > a.T && b.F >= a.F && b.F - a.F < b.T - a.T + 10f ? Mathf.Lerp(a.F, b.F, Mathf.Clamp01((t - a.T) / (b.T - a.T))) : a.F + t - a.T;
         }
 
         // The network clock at the replay's time. Mods keep start times on ZDOs in it (a vehicle trick's start,

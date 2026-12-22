@@ -3,7 +3,7 @@
 Replay Mod records everything that happens around you in Valheim. Open the recording afterward in a separate replay world, fly a free camera through it, build camera paths and export the result as an MP4.
 
 Showcase video
-[![Replay Mod showcase video](https://img.youtube.com/vi/tQ8CQNI6xOA/maxresdefault.jpg)](https://youtu.be/tQ8CQNI6xOA)
+<a href="https://youtu.be/tQ8CQNI6xOA"><img src="https://img.youtube.com/vi/tQ8CQNI6xOA/maxresdefault.jpg" alt="Replay Mod showcase video" width="50%"></a>
 
 ## Features
 
@@ -68,7 +68,7 @@ These keys work inside a replay and can't be changed.
 | [ / ] | Jump to the previous or next camera key, wrapping around at the ends |
 | Shift+[ / Shift+] | Jump to the first or last camera key |
 | K | Add a camera key with the current pose at the current replay time |
-| Del | Delete the camera key nearest the playhead |
+| Del | Delete the selected camera keys, or with none selected the one nearest the playhead |
 | Ctrl+Z / Ctrl+Y | Undo / redo any change to keys, bookmarks or hidden objects (Ctrl+Shift+Z also redoes) |
 | Ctrl+C / Ctrl+V | Copy the key nearest the playhead / paste its pose at the playhead |
 | P | Follow the camera path on/off |
@@ -146,7 +146,7 @@ Export needs FFmpeg. The Export section picks the codec: H.264, H.265, AV1, or P
 Settings are in `BepInEx/config/com.gargantua.replaymod.cfg`, or in the F1 menu if you have a configuration manager mod installed. The sections are:
 
 - **Recording:** the record, mark and Replay Buffer keys, what gets recorded and at what rate.
-- **Playback:** replaying other mods' RPCs, local camera targets, level of detail, lowest sound pitch and terrain load radius.
+- **Playback:** replaying other mods' RPCs, local camera targets, level of detail, wind lines, lowest sound pitch and terrain load radius.
 - **Export:** frame rate, resolution, audio and `FfmpegPath`.
 - **UI:** the Tab menu's size, closed sections and camera presets.
 

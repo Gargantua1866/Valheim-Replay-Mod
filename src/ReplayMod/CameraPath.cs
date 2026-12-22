@@ -984,12 +984,13 @@ namespace ReplayMod
             if (!on || !_lineRoot) return;
             // Colored as on the timeline, with thick lines for the key the playhead is on. Not from close up:
             // with the camera on the key's own pose, thick lines would frame the whole screen.
+            Key current = ReplayUI.CurrentKey();
             for (int i = 0; i < Keys.Count && i < _gizmos.Count; i++)
             {
                 LineRenderer g = _gizmos[i];
                 g.startColor = g.endColor = ReplayUI.IsPicked(Keys[i]) ? UiStyle.Picked : Color.white;
                 bool near = (_lineRoot.transform.TransformPoint(Keys[i].pos) - FreeCam.Pos).sqrMagnitude < 1.5f * 1.5f;
-                g.widthMultiplier = ReplayUI.IsCurrent(Keys[i]) && !near ? KeyWidth * 3f : KeyWidth;
+                g.widthMultiplier = Keys[i] == current && !near ? KeyWidth * 3f : KeyWidth;
             }
         }
 
@@ -1049,12 +1050,13 @@ namespace ReplayMod
         }
 
         // Key numbers next to each gizmo, in viewport space (Valheim renders below screen resolution).
-        private static readonly List<Rect> _placedLabels = new List<Rect>();
+        private static readonly List<(Rect box, Key key)> _placedLabels = new List<(Rect, Key)>();
 
         public static void DrawLabels(Camera cam)
         {
-            if (!Show || Follow || !cam || Exporter.HideUi) return;
             _placedLabels.Clear();
+            if (!Show || Follow || !cam || Exporter.HideUi) return;
+            Key currentKey = ReplayUI.CurrentKey();
             for (int i = 0; i < Keys.Count; i++)
             {
                 Vector3 vp = cam.WorldToViewportPoint(_lineRoot ? _lineRoot.transform.TransformPoint(Keys[i].pos) : Keys[i].pos);
@@ -1063,16 +1065,39 @@ namespace ReplayMod
                 string label = (i + 1).ToString();
                 Vector2 size = UiStyle.Big.CalcSize(new GUIContent(label));
                 var back = new Rect(at.x + 8f, at.y - size.y - 4f, size.x + 8f, size.y);
-                while (_placedLabels.Exists(r => r.Overlaps(back))) back.y -= size.y + 2f;
-                _placedLabels.Add(back);
+                while (_placedLabels.Exists(l => l.box.Overlaps(back))) back.y -= size.y + 2f;
+                _placedLabels.Add((back, Keys[i]));
                 // The key the playhead is on has a filled label with a dark number.
                 Color color = ReplayUI.IsPicked(Keys[i]) ? UiStyle.Picked : Color.white;
-                bool current = ReplayUI.IsCurrent(Keys[i]);
+                bool current = Keys[i] == currentKey;
                 UiStyle.Fill(back, current ? color : UiStyle.Panel);
                 GUI.contentColor = current ? UiStyle.Panel : color;
                 GUI.Label(new Rect(back.x + 4f, back.y, size.x, size.y), label, UiStyle.Big);
                 GUI.contentColor = Color.white;
             }
+        }
+
+        // The key whose number is at this point of the screen, or null.
+        public static Key LabelAt(Vector2 screen) => _placedLabels.Find(l => l.box.Contains(screen)).key;
+
+        // The keys whose number, or a corner of whose wireframe camera, is in this part of the screen.
+        public static List<Key> KeysIn(Rect screen, Camera cam)
+        {
+            var found = new List<Key>();
+            foreach ((Rect box, Key key) in _placedLabels)
+            {
+                if (box.Overlaps(screen)) found.Add(key);
+            }
+            if (!Show || Follow || !cam || !_lineRoot) return found;
+            for (int i = 0; i < Keys.Count && i < _gizmos.Count; i++)
+            {
+                for (int p = 0; p < _gizmos[i].positionCount && !found.Contains(Keys[i]); p++)
+                {
+                    Vector3 vp = cam.WorldToViewportPoint(_lineRoot.transform.TransformPoint(_gizmos[i].GetPosition(p)));
+                    if (vp.z > 0f && screen.Contains(new Vector2(vp.x * Screen.width, (1f - vp.y) * Screen.height))) found.Add(Keys[i]);
+                }
+            }
+            return found;
         }
     }
 }

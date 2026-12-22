@@ -27,6 +27,7 @@ namespace ReplayMod
         internal static ConfigEntry<float> SampleRate;
         internal static ConfigEntry<float> DynamicRadius;
         internal static ConfigEntry<float> ReplayLodBias;
+        internal static ConfigEntry<bool> HideWindLines;
         internal static ConfigEntry<float> MinSoundPitch;
         internal static ConfigEntry<float> MenuWidth, MenuHeight;
         internal static ConfigEntry<string> ClosedSections;
@@ -72,6 +73,7 @@ namespace ReplayMod
             LocalTargets = Config.Bind("Playback", "LocalTargets", "Missile", "Component names, comma-separated, of objects that mods create on each machine without a network identity (missiles, for one). The camera can follow, mount on or orbit them in replays.");
             ReplayModRpcs = Config.Bind("Playback", "ReplayModRpcs", true, "Replay other mods' RPCs aimed at recorded objects (weapon fire, effects). Turn off if a mod misbehaves in replays.");
             ReplayLodBias = Config.Bind("Playback", "ReplayLodBias", 7f, "Level of detail in replays, 1 to 7 (the game's own setting goes 1 to 5), so far objects keep their full models further away. 0 = your graphics setting.");
+            HideWindLines = Config.Bind("Playback", "HideWindLines", false, "Hide the wind lines and the dust in the air in replays.");
             MinSoundPitch = Config.Bind("Playback", "MinSoundPitch", 0.35f, "In slow motion, sounds slow down with the picture but never below this pitch (lower turns them into a rumble). 0.01 = always match the picture.");
             for (int i = 0; i < CameraPresets.Length; i++)
             {

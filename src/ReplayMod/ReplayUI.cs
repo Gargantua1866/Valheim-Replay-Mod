@@ -129,8 +129,12 @@ namespace ReplayMod
         private static readonly HashSet<CameraPath.Key> _picked = new HashSet<CameraPath.Key>();
 
         public static bool IsPicked(CameraPath.Key k) => _picked.Contains(k);
-        // The key the playhead is on, or the one being dragged: white on the timeline.
-        public static bool IsCurrent(CameraPath.Key k) => k == _dragKey || Mathf.Abs(k.t - ReplaySession.T) < 0.05f;
+        // The one key shown in white: the one being dragged, or else the nearest that the playhead is on. Or null.
+        public static CameraPath.Key CurrentKey()
+        {
+            int on = CameraPath.Nearest(ReplaySession.T, 0.05f);
+            return _dragKey ?? (on >= 0 ? CameraPath.Keys[on] : null);
+        }
 
         private static void DeleteKeys()
         {
@@ -427,6 +431,46 @@ namespace ReplayMod
             _panel = GUILayout.Window(0x4D554E, new Rect(_panel.x, _panel.y, _panelW, _panelH), Panel, "Replay Mod", UiStyle.Window,
                 GUILayout.Width(_panelW), GUILayout.Height(_panelH));
             MouseOverPanel |= _panel.Contains(Event.current.mousePosition);
+            SelectOnScreen();
+        }
+
+        private static Vector2 _screenFrom;
+
+        // With the cursor free, on the game itself: a click on a key's number jumps to the key (Shift selects it),
+        // and dragging selects the keys in the box (Shift adds them). hotControl keeps the drag ours over the menu.
+        private static void SelectOnScreen()
+        {
+            int id = GUIUtility.GetControlID("ReplayModScreenSelect".GetHashCode(), FocusType.Passive);
+            Event e = Event.current;
+            if (e.GetTypeForControl(id) == EventType.MouseDown && e.button == 0 && !MouseOverPanel)
+            {
+                GUIUtility.hotControl = id;
+                _screenFrom = e.mousePosition;
+                e.Use();
+                return;
+            }
+            if (GUIUtility.hotControl != id) return;
+            Rect box = Rect.MinMaxRect(Mathf.Min(_screenFrom.x, e.mousePosition.x), Mathf.Min(_screenFrom.y, e.mousePosition.y),
+                Mathf.Max(_screenFrom.x, e.mousePosition.x), Mathf.Max(_screenFrom.y, e.mousePosition.y));
+            bool dragged = Mathf.Max(box.width, box.height) >= KeyDragStart;
+            if (e.type == EventType.Repaint && dragged) UiStyle.Fill(box, new Color(1f, 0.4f, 0.15f, 0.3f));
+            if (e.GetTypeForControl(id) != EventType.MouseUp || e.button != 0) return;
+            GUIUtility.hotControl = 0;
+            e.Use();
+            if (dragged)
+            {
+                if (!e.shift) _picked.Clear();
+                _picked.UnionWith(CameraPath.KeysIn(box, ViewCamera));
+                return;
+            }
+            CameraPath.Key k = CameraPath.LabelAt(_screenFrom);
+            if (e.shift)
+            {
+                if (k != null && !_picked.Remove(k)) _picked.Add(k);
+                return;
+            }
+            if (k == null || !_picked.Contains(k)) _picked.Clear();
+            if (k != null) ReplaySession.Seek(k.t);
         }
 
         private static GUIStyle _noWrap;
@@ -566,12 +610,13 @@ namespace ReplayMod
 
             // Camera keys sit just above the track: click jumps to one, drag retimes it, right-click deletes it.
             int keyNo = 0;
+            CameraPath.Key current = CurrentKey();
             foreach (CameraPath.Key k in CameraPath.Keys.ToArray())
             {
                 keyNo++;
                 if (!InView(k.t)) continue;
                 Rect m = new Rect(XOf(k.t) - 6f, track.y - 16f, 12f, 12f);
-                UiStyle.Fill(m, IsPicked(k) ? UiStyle.Picked : IsCurrent(k) ? Color.white : UiStyle.Played);
+                UiStyle.Fill(m, IsPicked(k) ? UiStyle.Picked : k == current ? Color.white : UiStyle.Played);
                 if (m.Contains(mouse)) tip = $"Key {keyNo}  {Clock(k.t)}  {EaseName(k.ease)}  {k.speed:0.##}x  FOV {k.fov:0}  roll {k.roll:0}°";
                 if (e.type == EventType.MouseDown && m.Contains(mouse))
                 {
@@ -935,10 +980,10 @@ namespace ReplayMod
             ("Camera controls", "original fov zoom roll pan move speed smoothing aim sensitivity yaw pitch invert lock height axis", ControlsSection),
             ("Framing", "guide grid thirds golden center safe wide vertical horizon", FramingSection),
             ("Picture", "exposure brightness temperature colour color saturation contrast bloom lens dirt sun shafts look grading revert depth of field dof focus blur aperture", PictureSection),
+            ("Time and weather", "time of day clock sun night weather rain wind environment lines dust particles lod level of detail far distance", EnvironmentSection),
             ("Camera presets", "preset save load rename name", PresetsSection),
             ("Players", "player go to follow eyes first person pov", PlayersSection),
             ("Hide from the shot", "hide hidden show object players held items weapons projectiles arrows", HideSection),
-            ("Time and weather", "time of day clock sun night weather rain wind environment lines dust particles lod level of detail far distance", EnvironmentSection),
             ("HUD and characters", "hud health bars damage numbers timeline status pose 50 hz motion", HudSection),
             ("Trim", "cut clip shorter trim start end save", TrimSection),
             ("Export", "video mp4 mov ffmpeg render frame rate fps size resolution sound audio screenshot folder explorer flash light brightness exposure codec h264 h265 hevc av1 prores bitrate kbps", ExportSection),
@@ -1098,7 +1143,7 @@ namespace ReplayMod
             }
             if (Ui.Button($"Select none ({_picked.Count})")) _picked.Clear();
             GUILayout.EndHorizontal();
-            Ui.Label("Shift+click keys on the timeline, or drag along the row they sit in, to select them: they drag and delete together. Dragging snaps to markers (Alt: no snap). The wheel zooms the timeline.");
+            Ui.Label("Shift+click keys on the timeline, or drag along the row they sit in, to select them, or drag a box around them in the world: they drag and delete together. In the world, click a key's number to jump to it (Shift: select it). Dragging snaps to markers (Alt: no snap). The wheel zooms the timeline.");
             Ui.Label($"Move the selected keys ({_picked.Count}) in the world, as seen from the camera:");
             GUI.enabled = _picked.Count > 0;
             GUILayout.BeginHorizontal();
@@ -1473,8 +1518,8 @@ namespace ReplayMod
                 ReplaySession.WindAngle = Slider("Direction (°)", ReplaySession.WindAngle, 0f, 360f, "0", 0f);
                 ReplaySession.WindStrength = Slider("Strength", ReplaySession.WindStrength, 0f, 1f, "0.00", 0.5f);
             }
-            ReplaySession.NoWindLines = Ui.Toggle(ReplaySession.NoWindLines, "Hide the wind lines and the dust in the air");
-            // Kept in the config, so it holds for every replay.
+            // This and the level of detail are kept in the config, so they hold for every replay.
+            Plugin.HideWindLines.Value = Ui.Toggle(Plugin.HideWindLines.Value, "Hide the wind lines and the dust in the air");
             bool lodOn = Plugin.ReplayLodBias.Value > 0f;
             if (Ui.Toggle(lodOn, "Set the level of detail (far objects)") != lodOn) Plugin.ReplayLodBias.Value = lodOn ? 0f : 7f;
             if (Plugin.ReplayLodBias.Value > 0f)

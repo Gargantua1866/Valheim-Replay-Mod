@@ -31,7 +31,6 @@ namespace ReplayMod
         public static bool WindOverride;
         public static float WindAngle, WindStrength = 0.5f;
         // The game's wind lines and the dust drifting with them, which follow the camera.
-        public static bool NoWindLines;
         private static GameObject _windLines;
         public static bool HidePlayers, HideHeld, HideProjectiles;
         private static (bool, bool, bool) _hideApplied;
@@ -147,7 +146,7 @@ namespace ReplayMod
             _catapults.Clear();
             _basket.Clear();
             Hidden.Clear();
-            HidePlayers = HideHeld = HideProjectiles = WindOverride = NoWindLines = false;
+            HidePlayers = HideHeld = HideProjectiles = WindOverride = false;
             _hideApplied = default;
             FreeCam.Reset();
             _poseBones.Clear();
@@ -1023,8 +1022,8 @@ namespace ReplayMod
             else if (Data.Winds.Count > 0) ApplyRecordedWind(env);
             else env.ResetDebugWind();
             // Found in the main scene by path; looked for at most once a second while it's wanted off.
-            if (NoWindLines && !_windLines && Time.frameCount % 60 == 0) _windLines = GameObject.Find("_Environment/FollowPlayer/GlobalWindParticles");
-            if (_windLines && _windLines.activeSelf == NoWindLines) _windLines.SetActive(!NoWindLines);
+            if (Plugin.HideWindLines.Value && !_windLines && Time.frameCount % 60 == 0) _windLines = GameObject.Find("_Environment/FollowPlayer/GlobalWindParticles");
+            if (_windLines && _windLines.activeSelf == Plugin.HideWindLines.Value) _windLines.SetActive(!Plugin.HideWindLines.Value);
             if (_savedLodBias > 0f)
             {
                 float lod = Plugin.ReplayLodBias.Value > 0f ? Plugin.ReplayLodBias.Value : _savedLodBias;

@@ -40,6 +40,8 @@ namespace ReplayMod
                 _queued = null;
                 run();
             }
+            // Keys that were deleted or replaced since they were selected.
+            if (_picked.Count > 0) _picked.IntersectWith(CameraPath.Keys);
             if (Typing) return;
             if (ZInput.GetKeyDown(KeyCode.F9, false)) Screenshot();
             if (ZInput.GetKeyDown(KeyCode.Tab, false)) CursorFree = !CursorFree;
@@ -100,8 +102,10 @@ namespace ReplayMod
             if (ZInput.GetKeyDown(KeyCode.N, false)) ToggleTake();
             if (FreeCam.Take != null && ReplaySession.T >= ReplaySession.Duration) ToggleTake();
             // While playing, the key just passed is a moment behind the playhead: skip it, or [ seems to do nothing.
-            if (RepeatKey(KeyCode.LeftBracket, 0.2f)) ReplaySession.Seek(CameraPath.Neighbor(ReplaySession.T - (ReplaySession.Paused ? 0f : 0.5f), -1));
-            if (RepeatKey(KeyCode.RightBracket, 0.2f)) ReplaySession.Seek(CameraPath.Neighbor(ReplaySession.T, 1));
+            // With Shift: the first or last key.
+            bool toEnd = shiftHeld && CameraPath.Keys.Count > 0;
+            if (RepeatKey(KeyCode.LeftBracket, 0.2f)) ReplaySession.Seek(toEnd ? CameraPath.Keys[0].t : CameraPath.Neighbor(ReplaySession.T - (ReplaySession.Paused ? 0f : 0.5f), -1));
+            if (RepeatKey(KeyCode.RightBracket, 0.2f)) ReplaySession.Seek(toEnd ? CameraPath.Keys[CameraPath.Keys.Count - 1].t : CameraPath.Neighbor(ReplaySession.T, 1));
             if (ZInput.GetKeyDown(KeyCode.T, false)) ShowStatus = !ShowStatus;
             // Bookmarks: Ctrl+1..9 saves the camera pose, 1..9 jumps back to it.
             bool ctrl = ZInput.GetKey(KeyCode.LeftControl, false) || ZInput.GetKey(KeyCode.RightControl, false);
@@ -133,6 +137,20 @@ namespace ReplayMod
             }
             CameraPath.RemoveKeys(_picked);
             _picked.Clear();
+        }
+
+        private static readonly float[] MoveSteps = { 0.1f, 0.5f, 1f, 5f };
+        private static float _moveStep = 0.5f, _movedAt = -1f;
+
+        // Moves the selected keys together, along the camera's heading but level.
+        private static void MovePicked(Vector3 dir)
+        {
+            if (_picked.Count == 0) return;
+            // Holding a button, or clicking it quickly, is one step to undo.
+            if (Time.unscaledTime - _movedAt > 0.5f) CameraPath.Snapshot(_picked.Count > 1 ? $"move {_picked.Count} keys" : "move key");
+            _movedAt = Time.unscaledTime;
+            CameraPath.MoveKeys(_picked, Quaternion.Euler(0f, FreeCam.Yaw, 0f) * dir * _moveStep);
+            CameraPath.Changed();
         }
 
         // Which camera key the playhead is on or between.
@@ -441,6 +459,16 @@ namespace ReplayMod
         private static bool _boxing, _boxAdd;
         private static float _boxFrom;
         private static float _lastDragSeek;
+        // The part of the replay the timeline shows. The wheel zooms it; a length of 0 = the whole replay.
+        private static float _viewFrom, _viewLen, _viewT;
+
+        // Zooms so that the time under the mouse stays under it.
+        private static void ZoomView(ref float from, ref float len, float at, float factor, float dur)
+        {
+            float next = Mathf.Clamp(len * factor, Mathf.Min(1f, dur), dur);
+            from = Mathf.Clamp(at - (at - from) * next / len, 0f, dur - next);
+            len = next;
+        }
 
         private static void Timeline()
         {
@@ -455,7 +483,7 @@ namespace ReplayMod
                 string state = $"{Clock(ReplaySession.T)} / {Clock(dur)}   {(ReplaySession.Paused ? "PAUSED   " : "")}{SpeedText()}   {KeyText()}" +
                     $"{ViewText()}{(FreeCam.Take != null ? "   RECORDING TAKE" : "")}" +
                     $"{(FreeCam.Attach != FreeCam.AttachMode.None ? $"   {FreeCam.ModeName(FreeCam.Attach).ToUpperInvariant()} {FreeCam.AttachName}" : "")}{LookText()}";
-                const string keys = "Tab timeline/menu   Space play   ←/→ seek   ↑/↓ speed   K key   N take   J follow (Shift: mount)   B orbit   L look at   , . frame   F9 screenshot   F10 export   P follow path   [ ] prev/next key   1-9 bookmark (Ctrl+ saves)   G guide (hold: hide/show)   T hide";
+                const string keys = "Tab timeline/menu   Space play   ←/→ seek   ↑/↓ speed   K key   N take   J follow (Shift: mount)   B orbit   L look at   , . frame   F9 screenshot   F10 export   P follow path   [ ] prev/next key (Shift: first/last)   1-9 bookmark (Ctrl+ saves)   G guide (hold: hide/show)   T hide";
                 Vector2 s1 = UiStyle.Big.CalcSize(new GUIContent(state)), s2 = UiStyle.Small.CalcSize(new GUIContent(keys));
                 Rect back = new Rect(16f, Screen.height - 22f - s1.y - s2.y - 8f, Mathf.Max(s1.x, s2.x) + 20f, s1.y + s2.y + 8f);
                 UiStyle.Fill(back, UiStyle.Panel);
@@ -478,32 +506,56 @@ namespace ReplayMod
             // Far enough below the buttons that the camera keys above the track stay clear of them.
             Rect track = new Rect(bar.x + 10f, bar.y + 56f, bar.width - 20f, 22f);
             UiStyle.Fill(track, UiStyle.Track);
-            float step = dur > 600f ? 60f : dur > 120f ? 10f : 5f;
-            for (float s = step; s < dur; s += step)
-            {
-                float x = track.x + track.width * s / dur;
-                bool major = Mathf.Approximately(s % (step * 6f), 0f);
-                UiStyle.Fill(new Rect(x, track.y + (major ? 0f : 12f), 1f, major ? track.height : 10f), UiStyle.Tick);
-            }
-            UiStyle.Fill(new Rect(track.x, track.y + track.height - 4f, track.width * ReplaySession.T / dur, 4f), UiStyle.Played);
-            float head = track.x + track.width * ReplaySession.T / dur;
-            UiStyle.Fill(new Rect(head - 1.5f, track.y - 4f, 3f, track.height + 8f), Color.white);
-
-            // The clip range, when part of the replay is marked for trimming.
-            if (_clipIn > 0f || _clipOut > 0f)
-            {
-                float clipEnd = _clipOut > 0f ? _clipOut : dur;
-                UiStyle.Fill(new Rect(track.x + track.width * _clipIn / dur, track.y, track.width * (clipEnd - _clipIn) / dur, track.height), new Color(0.4f, 0.8f, 1f, 0.35f));
-            }
-
             Event e = Event.current;
             Vector2 mouse = e.mousePosition;
+            float len = _viewLen > 0f ? Mathf.Min(_viewLen, dur) : dur, from = Mathf.Clamp(_viewFrom, 0f, dur - len);
+            // The view holds still during a drag, which remembers where on the screen it began.
+            bool still = _dragging || _boxing || _dragKey != null;
+            if (e.type == EventType.ScrollWheel && bar.Contains(mouse) && !_panel.Contains(mouse))
+            {
+                float at = from + Mathf.Clamp01((mouse.x - track.x) / track.width) * len;
+                if (!still && e.delta.y != 0f) ZoomView(ref from, ref len, at, e.delta.y < 0f ? 0.8f : 1.25f, dur);
+                e.Use();
+            }
+            // Zoomed in, the view goes along with the playhead when it leaves, by a seek or by playing on.
+            if (!still && ReplaySession.T != _viewT)
+            {
+                bool wasIn = _viewT >= from && _viewT <= from + len, isIn = ReplaySession.T >= from && ReplaySession.T <= from + len;
+                if (!isIn && (wasIn || ReplaySession.Paused)) from = Mathf.Clamp(ReplaySession.T - len * 0.1f, 0f, dur - len);
+                _viewT = ReplaySession.T;
+            }
+            _viewFrom = from;
+            _viewLen = len < dur ? len : 0f;
+            float XOf(float t) => track.x + track.width * (t - from) / len;
+            float TimeAt(float x) => from + Mathf.Clamp01((x - track.x) / track.width) * len;
+            bool InView(float t) => t >= from - len * 0.001f && t <= from + len * 1.001f;
+            // From a to b, as far as it's in view.
+            void FillSpan(float a, float b, float y, float height, Color c)
+            {
+                float left = Mathf.Max(XOf(a), track.x), right = Mathf.Min(XOf(b), track.xMax);
+                if (right > left) UiStyle.Fill(new Rect(left, y, right - left, height), c);
+            }
+
+            float step = len > 600f ? 60f : len > 120f ? 10f : len > 20f ? 5f : len > 5f ? 1f : 0.1f;
+            int perMajor = step >= 5f ? 6 : 10;
+            for (int i = Mathf.Max(1, Mathf.CeilToInt(from / step)); i * step < from + len; i++)
+            {
+                bool major = i % perMajor == 0;
+                UiStyle.Fill(new Rect(XOf(i * step), track.y + (major ? 0f : 12f), 1f, major ? track.height : 10f), UiStyle.Tick);
+            }
+            FillSpan(0f, ReplaySession.T, track.y + track.height - 4f, 4f, UiStyle.Played);
+            float head = XOf(ReplaySession.T);
+            if (InView(ReplaySession.T)) UiStyle.Fill(new Rect(head - 1.5f, track.y - 4f, 3f, track.height + 8f), Color.white);
+
+            // The clip range, when part of the replay is marked for trimming.
+            if (_clipIn > 0f || _clipOut > 0f) FillSpan(_clipIn, _clipOut > 0f ? _clipOut : dur, track.y, track.height, new Color(0.4f, 0.8f, 1f, 0.35f));
 
             // Auto-markers sit in the track as colored ticks; hovering one shows what happened.
             string tip = null;
             foreach (ReplayEvent mk in ReplaySession.Data.Markers)
             {
-                float x = track.x + track.width * mk.T / dur;
+                if (!InView(mk.T)) continue;
+                float x = XOf(mk.T);
                 UiStyle.Fill(new Rect(x - 1.5f, track.y, 3f, track.height), MarkerColor((MarkerKind)(int)mk.F));
                 if (new Rect(x - 4f, track.y, 8f, track.height).Contains(mouse)) tip = $"{Clock(mk.T)}  {mk.S}";
             }
@@ -513,7 +565,8 @@ namespace ReplayMod
             foreach (CameraPath.Key k in CameraPath.Keys.ToArray())
             {
                 keyNo++;
-                Rect m = new Rect(track.x + track.width * k.t / dur - 6f, track.y - 16f, 12f, 12f);
+                if (!InView(k.t)) continue;
+                Rect m = new Rect(XOf(k.t) - 6f, track.y - 16f, 12f, 12f);
                 UiStyle.Fill(m, _picked.Contains(k) ? new Color(1f, 0.4f, 0.15f) : k == _dragKey || Mathf.Abs(k.t - ReplaySession.T) < 0.05f ? Color.white : UiStyle.Played);
                 if (m.Contains(mouse)) tip = $"Key {keyNo}  {Clock(k.t)}  {EaseName(k.ease)}  {k.speed:0.##}x  FOV {k.fov:0}  roll {k.roll:0}°";
                 if (e.type == EventType.MouseDown && m.Contains(mouse))
@@ -543,7 +596,7 @@ namespace ReplayMod
                         _dragKey = k;
                         _dragMoved = false;
                         _keyPressX = mouse.x;
-                        _keyGrab = Mathf.Clamp01((mouse.x - track.x) / track.width) * dur - k.t;
+                        _keyGrab = TimeAt(mouse.x) - k.t;
                     }
                     e.Use();
                 }
@@ -554,13 +607,13 @@ namespace ReplayMod
                 else if (e.type == EventType.MouseDrag)
                 {
                     if (!_dragMoved) CameraPath.Snapshot(_picked.Count > 1 ? $"move {_picked.Count} keys" : "move key");
-                    float to = Mathf.Clamp(Mathf.Clamp01((mouse.x - track.x) / track.width) * dur - _keyGrab, 0f, dur);
+                    float to = Mathf.Clamp(TimeAt(mouse.x) - _keyGrab, 0f, dur);
                     // Snaps to markers within a few pixels; Alt turns that off.
                     if (!e.alt)
                     {
                         foreach (ReplayEvent mk in ReplaySession.Data.Markers)
                         {
-                            if (Mathf.Abs(track.width * (mk.T - to) / dur) <= 6f) to = mk.T;
+                            if (Mathf.Abs(track.width * (mk.T - to) / len) <= 6f) to = mk.T;
                         }
                     }
                     if (_picked.Contains(_dragKey))
@@ -603,8 +656,8 @@ namespace ReplayMod
                 {
                     foreach (CameraPath.Key k in CameraPath.Keys)
                     {
-                        float x = track.x + track.width * k.t / dur;
-                        if (x >= a - 6f && x <= b + 6f) _picked.Add(k);
+                        float x = XOf(k.t);
+                        if (InView(k.t) && x >= a - 6f && x <= b + 6f) _picked.Add(k);
                     }
                 }
                 e.Use();
@@ -625,8 +678,7 @@ namespace ReplayMod
             }
             else if (hit.Contains(mouse))
             {
-                float ht = Mathf.Clamp01((mouse.x - track.x) / track.width) * dur;
-                GUI.Label(new Rect(mouse.x - 30f, track.y - 26f, 90f, 22f), Clock(ht), _label);
+                GUI.Label(new Rect(mouse.x - 30f, track.y - 26f, 90f, 22f), Clock(TimeAt(mouse.x)), _label);
             }
             // A click seeks. Dragging selects a section for Trim, except from the playhead, which scrubs.
             if (e.type == EventType.MouseDown && e.button == 1 && hit.Contains(mouse))
@@ -644,11 +696,11 @@ namespace ReplayMod
             }
             else if (_dragging && e.type == EventType.MouseDrag)
             {
-                if (_scrubbing) SeekTo(mouse.x, track, dur, force: false);
+                if (_scrubbing) SeekTo(TimeAt(mouse.x), force: false);
                 else if (_selecting || Mathf.Abs(mouse.x - _pressX) > 4f)
                 {
                     _selecting = true;
-                    float a = Mathf.Clamp01((_pressX - track.x) / track.width) * dur, b = Mathf.Clamp01((mouse.x - track.x) / track.width) * dur;
+                    float a = TimeAt(_pressX), b = TimeAt(mouse.x);
                     _clipIn = Mathf.Min(a, b);
                     _clipOut = Mathf.Max(a, b);
                 }
@@ -657,7 +709,7 @@ namespace ReplayMod
             else if (_dragging && (e.type == EventType.MouseUp || e.rawType == EventType.MouseUp))
             {
                 _dragging = false;
-                if (!_selecting) SeekTo(mouse.x, track, dur, force: true);
+                if (!_selecting) SeekTo(TimeAt(mouse.x), force: true);
                 else if (_clipOut - _clipIn < 0.1f) _clipIn = _clipOut = 0f;
                 e.Use();
             }
@@ -676,12 +728,12 @@ namespace ReplayMod
             }
         }
 
-        private static void SeekTo(float mouseX, Rect track, float dur, bool force)
+        private static void SeekTo(float t, bool force)
         {
             // Seeking rebuilds every object, so while dragging do it at most ~15 times a second.
             if (!force && Time.unscaledTime - _lastDragSeek < 0.066f) return;
             _lastDragSeek = Time.unscaledTime;
-            ReplaySession.Seek(Mathf.Clamp01((mouseX - track.x) / track.width) * dur);
+            ReplaySession.Seek(t);
         }
 
         // Drag the bottom-right corner of the menu to resize it. Runs first inside the window, so neither
@@ -795,6 +847,15 @@ namespace ReplayMod
             {
                 Plugin.Log.LogError("search highlight self-check FAILED");
             }
+            // Timeline zoom: the time under the mouse stays put, and the view stays inside the replay.
+            float from = 0f, len = 100f;
+            ZoomView(ref from, ref len, 75f, 0.5f, 100f);
+            bool ok = Mathf.Abs(from - 37.5f) < 1e-3f && Mathf.Abs(len - 50f) < 1e-3f;
+            for (int i = 0; i < 40; i++) ZoomView(ref from, ref len, 75f, 0.8f, 100f);
+            ok &= len == 1f && from <= 75f && from + len >= 75f;
+            for (int i = 0; i < 40; i++) ZoomView(ref from, ref len, 75f, 1.25f, 100f);
+            ok &= len == 100f && from == 0f;
+            if (!ok) Plugin.Log.LogError("timeline zoom self-check FAILED");
         }
 
         private static void PanelContents()
@@ -1033,7 +1094,25 @@ namespace ReplayMod
             }
             if (Ui.Button($"Select none ({_picked.Count})")) _picked.Clear();
             GUILayout.EndHorizontal();
-            Ui.Label("Shift+click keys on the timeline, or drag along the row they sit in, to select them: they drag and delete together. Dragging snaps to markers (Alt: no snap).");
+            Ui.Label("Shift+click keys on the timeline, or drag along the row they sit in, to select them: they drag and delete together. Dragging snaps to markers (Alt: no snap). The wheel zooms the timeline.");
+            Ui.Label($"Move the selected keys ({_picked.Count}) in the world, as seen from the camera:");
+            GUI.enabled = _picked.Count > 0;
+            GUILayout.BeginHorizontal();
+            HeldButton("Left", () => MovePicked(Vector3.left));
+            HeldButton("Right", () => MovePicked(Vector3.right));
+            HeldButton("Up", () => MovePicked(Vector3.up));
+            HeldButton("Down", () => MovePicked(Vector3.down));
+            HeldButton("Forward", () => MovePicked(Vector3.forward));
+            HeldButton("Back", () => MovePicked(Vector3.back));
+            GUILayout.EndHorizontal();
+            GUI.enabled = true;
+            GUILayout.BeginHorizontal();
+            Ui.Label("Each step:");
+            foreach (float s in MoveSteps)
+            {
+                if (Ui.Toggle(_moveStep == s, $"{s:0.#} m", GUI.skin.button)) _moveStep = s;
+            }
+            GUILayout.EndHorizontal();
             if (Ui.Button(FreeCam.Take != null ? "Stop take (N)" : $"Record a take at {ReplaySession.Speed:0.##}x: fly by hand, saved as keys (N)")) ToggleTake();
             Ui.Label("Whole path speed, times each key's speed (up/down while following):");
             GUILayout.BeginHorizontal();
@@ -1258,6 +1337,7 @@ namespace ReplayMod
         public static void NewReplay()
         {
             _clipIn = _clipOut = 0f;
+            _viewFrom = _viewLen = 0f;
             _picked.Clear();
         }
 

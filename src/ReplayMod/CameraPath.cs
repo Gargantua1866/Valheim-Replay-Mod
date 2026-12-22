@@ -259,6 +259,15 @@ namespace ReplayMod
             Save();
         }
 
+        // Moves keys by the same distance in the world, keeping the shape they make. On an anchor that turns,
+        // the distance is turned to the anchor as it stands now, which is how the path is drawn.
+        public static void MoveKeys(ICollection<Key> keys, Vector3 move)
+        {
+            AnchorFrame(ReplaySession.T, true, out _, out Quaternion frame);
+            move = Quaternion.Inverse(frame) * move;
+            foreach (Key k in keys) k.pos += move;
+        }
+
         public static void SetRate(float rate)
         {
             Snapshot("path speed");
@@ -738,6 +747,11 @@ namespace ReplayMod
             Compose(new Vector3(5f, 6f, 7f), turned, rel, out Vector3 worldPos, out float wy, out float wp, out float wr);
             ok &= (worldPos - new Vector3(1f, 2f, 3f)).sqrMagnitude < 1e-3f
                 && Quaternion.Angle(Quaternion.Euler(wp, wy, wr), Quaternion.Euler(-10f, 40f, 15f)) < 0.1f;
+
+            // Moving keys leaves the others where they are.
+            MoveKeys(new[] { Keys[1] }, new Vector3(0f, -3f, 0f));
+            ok &= Keys[0].pos == Vector3.zero && Keys[1].pos == new Vector3(10f, -3f, 0f);
+            MoveKeys(new[] { Keys[1] }, new Vector3(0f, 3f, 0f));
 
             // Undo and redo restore the state on each side of a change.
             Snapshot("test");

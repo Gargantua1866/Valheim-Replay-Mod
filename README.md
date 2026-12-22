@@ -66,6 +66,7 @@ These keys work inside a replay and can't be changed.
 | ↑ / ↓ | Replay speed. While following the path, the whole path's speed |
 | , / . | Step one frame back or forward, at the export frame rate |
 | [ / ] | Jump to the previous or next camera key, wrapping around at the ends |
+| Shift+[ / Shift+] | Jump to the first or last camera key |
 | K | Add a camera key with the current pose at the current replay time |
 | Del | Delete the camera key nearest the playhead |
 | Ctrl+Z / Ctrl+Y | Undo / redo any change to keys, bookmarks or hidden objects (Ctrl+Shift+Z also redoes) |
@@ -93,6 +94,7 @@ Hold ←, →, [, ], comma or period to keep going. Sound pitch follows the repl
 To make a path, fly to a pose, move the timeline and press K. Repeat for each pose. Press P and play, and the camera glides through every key on a smooth curve. The key timing sets its speed, and FOV and roll animate too.
 
 - **On the timeline:** keys show as squares above it. Click one to jump to it, double-click to put the camera exactly on it, drag it to retime it, and right-click to delete it. Shift+click selects several, and so does dragging along the row the keys sit in (with Shift it adds to the selection). Selected keys drag and delete together. A key moves only after a short drag, so a click to select it leaves it in place. Dragging snaps to markers unless you hold Alt.
+- **Moving keys in the world:** with one or more keys selected, *Left*, *Right*, *Up*, *Down*, *Forward* and *Back* in the Tab menu move them all together, by 0.1, 0.5, 1 or 5 m a step. Directions are as seen from the camera, and level. Hold a button to keep going. To move a whole take that was flown too high, select its keys and press *Down*.
 - **Exact values:** the Tab menu has fields for the key's time, FOV and roll. Enter applies.
 - **Re-posing:** pressing K at a key's time replaces that key's pose.
 - **Easing:** each move from one key to the next can be Smooth, Ease in/out (stops at both keys), Ease in, Ease out, Linear or Hold. Set it in the Tab menu.
@@ -117,7 +119,7 @@ Type in the search box at the top to show only the sections that have what you'r
 
 ### Timeline
 
-A click seeks. Dragging from the playhead scrubs. Dragging anywhere else selects a section for Trim, and a right-click clears it.
+A click seeks. Dragging from the playhead scrubs. Dragging anywhere else selects a section for Trim, and a right-click clears it. Scroll the mouse wheel over the timeline to zoom in at the mouse, which spreads out keys that sit close together, and back to zoom out.
 
 Recordings mark deaths, kills, bosses (seen and defeated), teleports and your own marks as colored ticks on the timeline. Hover one, or a camera key, for details.
 

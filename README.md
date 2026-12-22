@@ -1,6 +1,6 @@
 # Replay Mod
 
-Replay Mod records everything that happens around you in Valheim. Open the recording afterward in a separate replay world, fly a free camera through it, build camera paths and export the result as an MP4.
+Replay Mod records everything that happens around you in Valheim. Open the recording afterward in a separate replay world, fly a free camera through it, build camera paths and export the result with no fps stutters as an MP4 or MOV in codecs H.264, H.265, AV1, or ProRes 422 HQ.
 
 Showcase video
 <a href="https://youtu.be/tQ8CQNI6xOA"><img src="https://img.youtube.com/vi/tQ8CQNI6xOA/maxresdefault.jpg" alt="Replay Mod showcase video" width="50%"></a>
